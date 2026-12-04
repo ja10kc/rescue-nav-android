@@ -3,9 +3,8 @@
  *   アプリ本体 : 事前キャッシュ（更新時は CACHE_VERSION を上げる）
  *   地図タイル : キャッシュ優先（一度表示/保存した範囲はオフラインでも表示）
  *   標高API    : ネットワーク優先 → 失敗時キャッシュ
- *   送受信（Firebase）: 別のサイトなので触らない（常にネットワーク）
  * ========================================================= */
-const CACHE_VERSION = 'v1.14.0';
+const CACHE_VERSION = 'v1.14.1';
 // 保存名の接頭辞（app.js の NS と対応。別版を同じサイトに置いても混ざらないようにする）
 const PREFIX = 'rescue-nav-android'; // Android試験版（iPad版は 'rescue-nav'）
 const APP_CACHE = `${PREFIX}-app-${CACHE_VERSION}`;
@@ -31,8 +30,6 @@ const APP_FILES = [
   './leaflet.css',
   './leaflet-rotate.js',
   './jsQR.js',
-  './hbcloud.js',          // 送受信（📡 Firebase）
-  './firebase-config.js',  // 送受信の設定値
 ];
 // 存在しなくてもインストールを失敗させないもの（Leaflet：同梱 or CDN）
 const OPTIONAL_FILES = [
