@@ -3,7 +3,7 @@
  *   ・GPS(watchPosition) / テストモード（模擬移動）
  *   ・現場座標の入力・変更・履歴・戻す
  *   ・Leaflet 地図（地理院標準 / 航空写真 / OSM）と直線ルート
- *   ・ダッシュボード（距離・方位・速度・ETE/ETA・標高・高度差）
+ *   ・ダッシュボード（距離・方位・速度・ETE/ETA・現場の標高）
  *   ・Wake Lock（画面スリープ防止）＋フォールバック
  * ========================================================= */
 (function () {
@@ -93,6 +93,7 @@
     ptsPrev: LS.get('ptsPrev', null),  // 1つ前の一覧（元に戻す用）
     sel: null,                         // 検索結果・地図で選んだ地点
     mapPick: false,                    // 地図タップで現場を指定中
+    bigMap: LS.get('bigMap', false),   // 地図を大きく表示（主要4項目だけ小さく表示）
     rpShow: LS.get('rpShow', true),    // 地図で指定中に登録地点を表示するか
     wps: LS.get('wps', []),            // 経由地 [{id,lat,lon,name,note,kind:'pass'|'stop',done}]
     wpRadius: LS.get('wpRadius', 0.5), // 通過判定の距離[km]
@@ -186,6 +187,7 @@
       setText('targetSetAt', '');
     }
     $('gmapBtn').disabled = !t;
+    $('clearTargetBtn').disabled = !t && !S.wps.length;
     $('undoBtn').disabled = S.history.length === 0;
     $('histBtn').disabled = S.history.length === 0;
     setText('histCount', S.history.length);
@@ -1119,6 +1121,7 @@
     $('mapPickBtn').textContent = S.mapPick ? '✖ 地図での指定をやめる' : '🗺 地図をタップして指定';
   }
   function openEdit(mode) {
+    if (S.bigMap) setBigMap(false); // 入力画面は左（縦は上）の欄にあるため、元の表示に戻す
     S.editing = true;
     $('targetView').hidden = true;
     $('targetForm').hidden = false;
@@ -1260,6 +1263,29 @@
     S.history.shift();
     setTarget(h.lat, h.lon, { pushCurrent: false, setAt: h.setAt, meta: h });
     toast('1つ前の現場座標に戻しました');
+  }
+
+  /** 目的地をクリア：救助現場と経由地を消し、地図には自機だけを表示する（現場は履歴に残す） */
+  async function clearTarget() {
+    const t = S.target, n = S.wps.length;
+    if (!t && !n) return;
+    const what = [t ? '救助現場' + (t.name ? `（${esc(t.name)}）` : '') : '', n ? `経由地${n}か所` : ''].filter(Boolean).join('と');
+    const ok = await confirmModal('目的地をクリアしますか？', `
+      <div>${what}を消して、地図には<b>自機の位置だけ</b>を表示します。</div>
+      ${t ? '<div class="small muted" style="margin-top:8px">救助現場は履歴に残るので、「↶ 1つ前の座標に戻す」で戻せます（経由地は戻りません）。</div>' : ''}`,
+    'クリアする');
+    if (!ok) return;
+    if (S.mapPick) stopMapPick();
+    if (t) pushHistory(t);
+    S.target = null;
+    S.old = null;
+    S.wps = [];
+    saveTarget(); saveWps();
+    renderTarget(); renderWps();
+    updateMapObjects();
+    setFollow(true);
+    scheduleRender();
+    toast('目的地をクリアしました（自機の位置だけを表示）');
   }
 
   async function restoreHistory(idx) {
@@ -1469,22 +1495,32 @@
       setText('dBrg', '---'); setText('dCard', dest ? '自機位置待ち' : '現場未設定'); setText('dRel', '');
       setText('dEte', '--:--'); setText('dEta', '--:--'); setText('dTotal', '');
     }
+    renderMiniDash(dest);
     // 経由地一覧の距離表示（一覧は作り直さず文字だけ更新）
     if (p) S.wps.forEach((w) => {
       const el = document.getElementById('wpd-' + w.id);
       if (el) { const d = Geo.inverse(p.lat, p.lon, w.lat, w.lon); el.textContent = `${(d.distance / 1000).toFixed(1)}km / ${fmtBrg(d.bearing)}`; }
     });
 
-    // 高度
-    const alt = p && valid(p.alt) ? p.alt : null;
-    setText('dAlt', alt != null ? fmtInt(alt) : '----');
-    setText('dAltFt', alt != null ? fmtInt(alt * M2FT) : '----');
-    setText('dAltAcc', p && valid(p.altAcc) ? fmtInt(p.altAcc) : '--');
-    const ev = t && t.elev && t.elev.status === 'ok' ? t.elev.value : null;
-    if (alt != null && ev != null) {
-      const diff = alt - ev;
-      setText('dDiff', signed(diff)); setText('dDiffFt', signed(diff * M2FT));
-    } else { setText('dDiff', '----'); setText('dDiffFt', '----'); }
+    // GPS高度・高度差の表示は廃止（機内ではGPS高度が取れないため。2026-12-06）
+  }
+
+  /** 地図を大きく表示中の小さな表示（距離・指示方位・対地速度・到着予想）。通常のダッシュボードの値を写す */
+  function renderMiniDash(dest) {
+    if (!S.bigMap) return;
+    setText('mDistLbl', dest ? `${dest.label}${dest.wp && dest.name ? ' ' + dest.name : ''} まで` : '目的地なし');
+    ['Km', 'Nm', 'Brg', 'Kt', 'Kmh', 'Ete', 'Eta'].forEach((k) => setText('m' + k, $('d' + k).textContent));
+    setText('mRel', $('dRel').textContent);
+  }
+  /** 地図を大きく表示する／元に戻す（横画面：左に4項目、縦画面：地図が上・4項目が下） */
+  function setBigMap(on, quiet) {
+    S.bigMap = !!on; LS.set('bigMap', S.bigMap);
+    document.body.classList.toggle('bigmap', S.bigMap);
+    const b = $('bigMapBtn');
+    b.textContent = S.bigMap ? '◧ 元の表示' : '⛶ 地図を大きく';
+    b.classList.toggle('on', S.bigMap);
+    if (S.bigMap) renderMiniDash(navDest());
+    if (!quiet) scheduleRender();
   }
 
   let renderQueued = false;
@@ -2198,7 +2234,7 @@
 
   function simEmit(speedMs) {
     ingest({
-      lat: sim.lat, lon: sim.lon, alt: parseFloat($('simAlt').value) || 0,
+      lat: sim.lat, lon: sim.lon, alt: null,
       acc: 4 + Math.random() * 4, altAcc: 10, speed: speedMs, heading: sim.hdg, ts: Date.now(), src: 'sim',
     });
   }
@@ -2458,6 +2494,9 @@
     });
     // 登録地点
     $('mapPickBtn').onclick = startMapPick;
+    $('clearTargetBtn').onclick = clearTarget;
+    $('bigMapBtn').onclick = () => setBigMap(!S.bigMap);
+    $('bigMapOffBtn').onclick = () => setBigMap(false);
     $('rpToggle').onclick = toggleRegPoints;
     $('ptsLoadBtn').onclick = () => $('ptsFile').click();
     $('ptsFile').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; importPts(f); });
@@ -2515,6 +2554,7 @@
     setHeadUp(S.headUp);
     setShowOld(S.showOld);
     setLayer(S.layer);
+    setBigMap(S.bigMap && !!S.target, true);
     renderTarget();
     renderPts();
     renderWps();
