@@ -189,7 +189,7 @@
     } else {
       setText('targetSetAt', '');
     }
-    $('gmapBtn').disabled = !t;
+    setEarthLink(t);
     $('clearTargetBtn').disabled = !t && !S.wps.length;
     $('undoBtn').disabled = S.history.length === 0;
     $('histBtn').disabled = S.history.length === 0;
@@ -2391,59 +2391,37 @@
   /* =========================================================
    * その他：Google Earth・テーマ
    * ========================================================= */
-  /* ---------- Google Earth で現場を開く（現場に印〔ピン〕を立てる） ----------
-   * ・iPad：現場の印を入れた KML ファイルを共有メニューで渡す →「Google Earth」を選ぶと、Earth が開いて印を表示
-   *         （iPad版 Google Earth には座標を指定して開く公開の方法がないため）
-   * ・Android：Google Earth アプリを直接起動して現場を検索表示（アプリがなければブラウザ版 Earth）
+  /* ---------- Google Earth で現場を開く ----------
+   * ボタンは本物のリンク（<a>）。現場を中心に、高度約3000mから見下ろす Earth の表示を開く。
+   * ・iPad：earth.google.com/web/… のリンクは Google Earth アプリが受け持つため、
+   *         タップするとアプリが現場を中心に直接開く（2026-12-06 実機で確認：方式A）
+   * ・Android：Google Earth アプリを直接起動（アプリがなければブラウザ版 Earth）
    * ・PC：ブラウザ版 Google Earth を新しいタブで開く
    */
-  function earthKml(t) {
-    const x = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-    const name = t.name || '救助現場';
-    const lat = t.lat.toFixed(6), lon = t.lon.toFixed(6);
-    return `<?xml version="1.0" encoding="UTF-8"?>
-<kml xmlns="http://www.opengis.net/kml/2.2">
-<Document>
-  <name>${x(name)}</name>
-  <Style id="site"><IconStyle><color>ff0000ff</color><scale>1.4</scale>
-    <Icon><href>https://maps.google.com/mapfiles/kml/paddle/red-circle.png</href></Icon></IconStyle></Style>
-  <Placemark>
-    <name>${x(name)}</name>
-    <description>${x(`${lat}, ${lon}${t.note ? '\n' + t.note : ''}`)}</description>
-    <LookAt><longitude>${lon}</longitude><latitude>${lat}</latitude><altitude>0</altitude><range>2500</range><tilt>45</tilt><heading>0</heading></LookAt>
-    <styleUrl>#site</styleUrl>
-    <Point><coordinates>${lon},${lat},0</coordinates></Point>
-  </Placemark>
-</Document>
-</kml>
-`;
+  function earthViewUrl(t) {
+    return `https://earth.google.com/web/@${t.lat.toFixed(6)},${t.lon.toFixed(6)},0a,3000d,35y,0h,0t,0r`;
   }
-  async function openGoogleEarth() {
+  function setEarthLink(t) {
+    const a = $('gmapBtn');
+    if (!a) return;
+    if (t) { a.href = earthViewUrl(t); a.removeAttribute('aria-disabled'); }
+    else { a.removeAttribute('href'); a.setAttribute('aria-disabled', 'true'); }
+  }
+  function openGoogleEarth(e) {
     const t = S.target;
-    if (!t) return;
-    const ll = `${t.lat.toFixed(6)},${t.lon.toFixed(6)}`;
-    const webUrl = `https://earth.google.com/web/search/${ll}`;
+    if (!t) { e.preventDefault(); return; }
     const ua = navigator.userAgent || '';
     const apple = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    const android = /Android/i.test(ua);
-    if (android) {
+    if (apple) return; // リンクそのものをタップ → Earth アプリが開く
+    e.preventDefault();
+    const ll = `${t.lat.toFixed(6)},${t.lon.toFixed(6)}`;
+    const webUrl = `https://earth.google.com/web/search/${ll}`;
+    if (/Android/i.test(ua)) {
       location.href = `intent://earth.google.com/web/search/${ll}#Intent;scheme=https;package=com.google.earth;`
         + `S.browser_fallback_url=${encodeURIComponent(webUrl)};end`;
       return;
     }
-    if (!apple) { window.open(webUrl, '_blank'); return; } // PCでの確認用
-    // iPad：KMLファイルを共有メニューで Google Earth に渡す
-    const fname = `${(t.name || '救助現場').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 40)}.kml`;
-    const file = new File([earthKml(t)], fname, { type: 'application/vnd.google-earth.kml+xml' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      toast('共有メニューから「Google Earth」を選んでください', 5000);
-      try { await navigator.share({ files: [file] }); return; } catch (e) {
-        if (e && e.name === 'AbortError') return; // 閉じただけ
-      }
-    }
-    const ok = await confirmModal('Google Earthに渡せませんでした',
-      'この端末では、現場の印をGoogle Earthアプリに直接渡せませんでした。<br>代わりに<b>ブラウザ版のGoogle Earth</b>で現場を開きますか？（電波が必要です）', 'ブラウザで開く');
-    if (ok) window.open(webUrl, '_blank');
+    window.open(earthViewUrl(t), '_blank');
   }
   function applyTheme(th) {
     S.theme = th; LS.set('theme', th);
