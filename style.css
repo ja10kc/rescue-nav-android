@@ -507,3 +507,7 @@ body.bigmap .mini-dash {
   body.bigmap .mini-back { grid-column: 1 / -1; min-height: 40px; }
   body.bigmap .mval { font-size: clamp(24px, 4.6vw, 34px); }
 }
+
+/* 到着予想：110kt想定のときは色を変えて「実速度ではない」ことが分かるようにする */
+.ete-mode { font-size: .9em; font-weight: 700; color: var(--muted); }
+.ete-mode.plan { color: #6ec1ff; }
