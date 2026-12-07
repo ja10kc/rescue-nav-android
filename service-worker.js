@@ -4,7 +4,7 @@
  *   地図タイル : キャッシュ優先（一度表示/保存した範囲はオフラインでも表示）
  *   標高API    : ネットワーク優先 → 失敗時キャッシュ
  * ========================================================= */
-const CACHE_VERSION = 'v1.16.4';
+const CACHE_VERSION = 'v1.17.0';
 // 保存名の接頭辞（app.js の NS と対応。別版を同じサイトに置いても混ざらないようにする）
 const PREFIX = 'rescue-nav-android'; // Android試験版（iPad版は 'rescue-nav'）
 const APP_CACHE = `${PREFIX}-app-${CACHE_VERSION}`;
